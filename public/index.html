@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareCall 通话</title>
+<style>
+  :root { --bg:#faf7f2; --fg:#2b2724; --muted:#7a716a; --accent:#2f7d5b; --danger:#b8473a; --card:#fff; --line:#e7e0d8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1a18; --fg:#eee8e2; --muted:#a59c94; --card:#262320; --line:#3a3531; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:32px 16px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  button { font:inherit; font-size:20px; padding:14px 32px; border:0; border-radius:999px; color:#fff; background:var(--accent); cursor:pointer; }
+  button.hang { background:var(--danger); }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { margin:16px 0; color:var(--muted); min-height:1.6em; }
+  #log { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; min-height:240px; }
+  .turn { margin:0 0 10px; }
+  .who { font-size:13px; color:var(--muted); display:block; }
+  .carecall .txt { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>CareCall</h1>
+  <p class="sub">给外婆的 AI 电话陪伴 · 演示版（建议戴耳机，避免回声）</p>
+  <button id="btn">开始通话</button>
+  <div id="status"></div>
+  <div id="log"></div>
+</main>
+
+<script>
+const btn = document.getElementById('btn');
+const statusEl = document.getElementById('status');
+const logEl = document.getElementById('log');
+
+let ws, micCtx, micStream, playCtx, playHead = 0, sources = [];
+let inCall = false, lastRole = null, lastTxt = null;
+
+const setStatus = (s) => statusEl.textContent = s;
+
+function addText(role, text) {
+  if (!text) return;
+  if (role !== lastRole) {
+    const div = document.createElement('div');
+    div.className = 'turn ' + role;
+    div.innerHTML = `<span class="who">${role === 'grandma' ? '外婆' : 'CareCall'}</span><span class="txt"></span>`;
+    logEl.appendChild(div);
+    lastTxt = div.querySelector('.txt');
+    lastRole = role;
+  }
+  lastTxt.textContent += text;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// Mic -> 16 kHz Int16 PCM chunks.
+const workletSrc = `
+class Cap extends AudioWorkletProcessor {
+  constructor(){ super(); this.buf = []; this.n = 0; }
+  process(inputs){
+    const ch = inputs[0][0];
+    if (ch) { this.buf.push(new Float32Array(ch)); this.n += ch.length;
+      if (this.n >= 1600) { // ~100 ms at 16 kHz
+        const out = new Int16Array(this.n); let o = 0;
+        for (const b of this.buf) for (let i=0;i<b.length;i++) { const s=Math.max(-1,Math.min(1,b[i])); out[o++] = s<0 ? s*0x8000 : s*0x7fff; }
+        this.port.postMessage(out.buffer, [out.buffer]); this.buf=[]; this.n=0; } }
+    return true; } }
+registerProcessor('cap', Cap);`;
+
+function b64FromBuf(buf) {
+  const bytes = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function playPcm24k(b64) {
+  const bin = atob(b64); const n = bin.length / 2;
+  const f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1) << 8); if (v >= 0x8000) v -= 0x10000; f[i] = v / 0x8000; }
+  const ab = playCtx.createBuffer(1, n, 24000); ab.copyToChannel(f, 0);
+  const src = playCtx.createBufferSource(); src.buffer = ab; src.connect(playCtx.destination);
+  playHead = Math.max(playHead, playCtx.currentTime + 0.05);
+  src.start(playHead); playHead += ab.duration;
+  sources.push(src); src.onended = () => { sources = sources.filter(s => s !== src); };
+}
+
+function stopPlayback() { for (const s of sources) try { s.stop(); } catch {} sources = []; playHead = 0; }
+
+async function startCall() {
+  btn.disabled = true; setStatus('正在接通…'); logEl.innerHTML = ''; lastRole = null;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  } catch (e) { setStatus('无法使用麦克风：' + e.message); btn.disabled = false; return; }
+
+  playCtx = new AudioContext({ sampleRate: 24000 });
+  micCtx = new AudioContext({ sampleRate: 16000 });
+  await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([workletSrc], { type: 'text/javascript' })));
+  const node = new AudioWorkletNode(micCtx, 'cap');
+  micCtx.createMediaStreamSource(micStream).connect(node);
+
+  ws = new WebSocket(`ws://${location.host}/live`);
+  let ready = false;
+  node.port.onmessage = (e) => {
+    if (ready && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBuf(e.data), mimeType: 'audio/pcm;rate=16000' } } }));
+  };
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text());
+    if (msg.error) { setStatus(msg.error); return; }
+    if (msg.upstreamClosed) { if (inCall) setStatus(`对方挂断（${msg.upstreamClosed.code} ${msg.upstreamClosed.reason || ''}）`); return; }
+    if (msg.setupComplete) {
+      ready = true; inCall = true; setStatus('通话中…'); btn.textContent = '挂断'; btn.className = 'hang'; btn.disabled = false;
+      // Let CareCall speak first, like a real phone call.
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '（电话接通了，请你先开口，亲切地跟外婆打招呼。）' }] }], turnComplete: true } }));
+      return;
+    }
+    const sc = msg.serverContent; if (!sc) return;
+    if (sc.interrupted) stopPlayback();
+    for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24k(p.inlineData.data);
+    if (sc.inputTranscription?.text) addText('grandma', sc.inputTranscription.text);
+    if (sc.outputTranscription?.text) addText('carecall', sc.outputTranscription.text);
+  };
+  ws.onclose = () => endCall(false);
+  ws.onerror = () => setStatus('连接出错，请看服务器终端日志');
+}
+
+function endCall(userHungUp = true) {
+  if (!micCtx) return;
+  const wasInCall = inCall; inCall = false;
+  try { ws && ws.readyState <= 1 && ws.close(); } catch {}
+  micStream?.getTracks().forEach(t => t.stop());
+  micCtx?.close(); micCtx = null; stopPlayback(); playCtx?.close();
+  btn.textContent = '开始通话'; btn.className = ''; btn.disabled = false;
+  if (userHungUp || wasInCall) setStatus('已挂断，通话记录已保存到 data/transcripts/');
+}
+
+btn.onclick = () => (inCall ? endCall(true) : startCall());
+</script>
+</body>
+</html>
