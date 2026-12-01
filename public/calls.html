@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CareCall 家人看板</title>
+<title>CareCall Family Dashboard</title>
 <style>
   :root { --bg:#faf7f2; --fg:#2b2724; --muted:#7a716a; --accent:#2f7d5b; --card:#fff; --line:#e7e0d8; --grid:#ece6de;
     --urgent:#b3261e; --high:#c4511a; --medium:#9a6a00; --info:#3d6b8f; --chip:#f1ece5; }
@@ -40,39 +40,40 @@
   .turn { margin:6px 0 0; }
   .who { font-size:12px; color:var(--muted); display:block; }
   .carecall .txt { color:var(--accent); }
+  .en { font-size:14px; color:var(--fg); opacity:.75; font-style:italic; }
   .drop { font-size:14px; margin:6px 0 0; }
   .drop s { color:var(--muted); }
 </style>
 </head>
 <body>
 <main>
-  <h1>家人看板</h1>
-  <p class="sub">外婆的每日通话 · <a href="/">返回通话页</a></p>
+  <h1>Family dashboard</h1>
+  <p class="sub">Grandma's daily calls · <a href="/">Back to call page</a></p>
 
-  <h2>提醒</h2>
-  <div id="alerts">加载中…</div>
+  <h2>Alerts</h2>
+  <div id="alerts">Loading…</div>
 
-  <h2>情绪趋势</h2>
+  <h2>Mood trend</h2>
   <div class="card">
-    <div class="kv" style="margin-bottom:6px">每次通话外婆原话的情感分（Google Cloud Natural Language，-1 消极 到 +1 积极）。只看趋势，不做诊断。</div>
+    <div class="kv" style="margin-bottom:6px">Sentiment of Grandma's own words on each call (Google Cloud Natural Language, −1 negative to +1 positive). A trend signal, not a diagnosis.</div>
     <div id="chart"><div class="tip" id="tip"></div></div>
   </div>
 
-  <h2>每次通话</h2>
+  <h2>Calls</h2>
   <div id="calls"></div>
 </main>
 <script>
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
-const fmt = (iso, o) => new Date(iso).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', ...o });
-const LV = { urgent: ['紧急', '--urgent'], high: ['高', '--high'], medium: ['中', '--medium'], info: ['提示', '--info'] };
-const FIELD = { topics: '话题', new_memories: '新的回忆', concerns: '需要关注', mood: '情绪', meds_confirmed: '吃药' };
+const fmt = (iso, o) => new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Shanghai', ...o });
+const LV = { urgent: ['Urgent', '--urgent'], high: ['High', '--high'], medium: ['Medium', '--medium'], info: ['Info', '--info'] };
+const FIELD = { topics: 'Topic', new_memories: 'New memory', concerns: 'Concern', mood: 'Mood', meds_confirmed: 'Medication' };
 
 function renderAlerts(alerts, rules) {
   const el = document.getElementById('alerts');
   const list = alerts.length ? alerts.map(a => `<div class="card alert" style="--c:var(${LV[a.level][1]})">
       <span class="lv">${LV[a.level][0]}</span><b>${esc(a.title)}</b><div>${esc(a.detail)}</div></div>`).join('')
-    : '<div class="card ok">目前没有提醒。</div>';
-  el.innerHTML = list + `<details><summary>提醒规则（写在代码里，不由 AI 决定）</summary><ul class="rules">${rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
+    : '<div class="card ok">No alerts right now.</div>';
+  el.innerHTML = list + `<details><summary>Alert rules (deterministic code, not decided by the AI)</summary><ul class="rules">${rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
 }
 
 function renderChart(calls) {
@@ -80,7 +81,7 @@ function renderChart(calls) {
   const box = document.getElementById('chart');
   const tip = document.getElementById('tip');
   box.querySelector('svg')?.remove(); box.querySelector('.ok')?.remove();
-  if (!pts.length) { box.insertAdjacentHTML('afterbegin', '<div class="ok">还没有情感分。</div>'); return; }
+  if (!pts.length) { box.insertAdjacentHTML('afterbegin', '<div class="ok">No sentiment scores yet.</div>'); return; }
   const W = 800, H = 240, L = 40, R = 16, T = 12, B = 34;
   const x = (i) => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
   const y = (v) => T + (1 - v) / 2 * (H - T - B);
@@ -94,13 +95,13 @@ function renderChart(calls) {
   const labels = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) ? `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted)">${fmt(p.startedAt, { month: 'numeric', day: 'numeric' })}</text>` : '').join('');
   const dots = pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.sentiment.score)}" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>
       <circle cx="${x(i)}" cy="${y(p.sentiment.score)}" r="16" fill="transparent" data-i="${i}" style="cursor:pointer"/>`).join('');
-  box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="情感分趋势">${g}
+  box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sentiment trend">${g}
       <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${labels}${dots}</svg>`);
   const svg = box.querySelector('svg');
   svg.addEventListener('mousemove', (e) => {
     const i = e.target.dataset?.i; if (i === undefined) { tip.style.display = 'none'; return; }
     const p = pts[i], r = svg.getBoundingClientRect(), s = r.width / W;
-    tip.innerHTML = `${fmt(p.startedAt, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 情感分 <b>${p.sentiment.score.toFixed(2)}</b>${p.mood ? ' · ' + esc(p.mood) : ''}${p.isDemo ? ' · 示例' : ''}`;
+    tip.innerHTML = `${fmt(p.startedAt, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · sentiment <b>${p.sentiment.score.toFixed(2)}</b>${p.mood ? ' · ' + esc(p.mood) : ''}${p.isDemo ? ' · sample' : ''}`;
     tip.style.left = x(i) * s + 'px'; tip.style.top = y(p.sentiment.score) * s + 'px'; tip.style.display = 'block';
   });
   svg.addEventListener('mouseleave', () => tip.style.display = 'none');
@@ -108,28 +109,30 @@ function renderChart(calls) {
 
 function renderCall(c, open) {
   const s = c.summary;
-  const head = `<div class="callhead"><span class="when">${fmt(c.startedAt, { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-    ${c.isDemo ? '<span class="badge">示例数据</span>' : ''}
-    ${c.status !== 'done' ? `<span class="badge">${c.status === 'error' ? '处理失败' : '正在生成摘要…'}</span>` : ''}</div>`;
+  const head = `<div class="callhead"><span class="when">${fmt(c.startedAt, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+    ${c.isDemo ? '<span class="badge">sample data</span>' : ''}
+    ${c.status !== 'done' ? `<span class="badge">${c.status === 'error' ? 'processing failed' : 'generating summary…'}</span>` : ''}</div>`;
   if (c.status === 'error') return `<div class="card">${head}<div class="q">${esc(c.error)}</div>${transcript(c)}</div>`;
   if (!s) return `<div class="card">${head}${transcript(c)}</div>`;
-  const meds = s.meds_confirmed === true ? '✓ 已确认' : s.meds_confirmed === false ? '✗ 说没吃' : '? 未确认';
+  const meds = s.meds_confirmed === true ? '✓ confirmed' : s.meds_confirmed === false ? '✗ said not taken' : '? not confirmed';
   const score = typeof c.sentiment.score === 'number' ? c.sentiment.score.toFixed(2) : '—';
   const ev = (field, text) => c.evidence.find(e => e.field === field && (text === undefined || e.text === text || e.text.endsWith(text)));
-  const list = (field) => (s[field] || []).length ? `<ul>${s[field].map(t => { const e = ev(field, t); return `<li>${esc(t)}${e ? `<div class="q">「${esc(e.quote)}」</div>` : ''}</li>`; }).join('')}</ul>` : '<div class="q">无</div>';
+  const Q = (e) => e && e.quote ? `<div class="q">“${esc(e.quote)}”${e.quote_en ? ` — <i>${esc(e.quote_en)}</i>` : ''}</div>` : '';
+  const list = (field) => (s[field] || []).length ? `<ul>${s[field].map(t => `<li>${esc(t)}${Q(ev(field, t))}</li>`).join('')}</ul>` : '<div class="q">None</div>';
   const medsEv = ev('meds_confirmed'), moodEv = ev('mood');
+  const sentErr = c.sentiment.error ? ` <span class="q" title="${esc(c.sentiment.error)}">(not scored: ${/401|403|API key/i.test(c.sentiment.error) ? 'Natural Language API key not set up' : 'request failed'})</span>` : '';
   return `<div class="card">${head}
-    <div class="kv" style="margin-top:4px">吃药 <strong>${meds}</strong>${medsEv ? ` <span class="q">「${esc(medsEv.quote)}」</span>` : ''}
-      · 情绪 <strong>${esc(s.mood || '—')}</strong>${moodEv ? ` <span class="q">「${esc(moodEv.quote)}」</span>` : ''}
-      · 情感分 <strong>${score}</strong>${c.sentiment.error ? ` <span class="q" title="${esc(c.sentiment.error)}">（情感分没算出来：${/401|403|API key/i.test(c.sentiment.error) ? 'Natural Language API 认证未配置' : '请求失败'}）</span>` : ''}</div>
+    <div class="kv" style="margin-top:4px">Medication <strong>${meds}</strong> · Mood <strong>${esc(s.mood || '—')}</strong> · Sentiment <strong>${score}</strong>${sentErr}</div>
+    ${medsEv || moodEv ? `<div style="margin-top:2px">${Q(medsEv)}${Q(moodEv)}</div>` : ''}
     <div class="loop">💬 ${esc(s.family_prompt)}</div>
-    <div class="grid"><div><h4>话题</h4>${list('topics')}</div><div><h4>新的回忆</h4>${list('new_memories')}</div><div><h4>需要关注</h4>${list('concerns')}</div></div>
-    ${c.dropped.length ? `<details><summary>核查员删掉了 ${c.dropped.length} 条没有原话支持的结论</summary>${c.dropped.map(d => `<div class="drop"><s>${esc(FIELD[d.field] || d.field)}：${esc(d.text)}</s><div class="q">${esc(d.reason)}${d.quote ? `（引用：「${esc(d.quote)}」）` : ''}</div></div>`).join('')}</details>` : ''}
+    <div class="grid"><div><h4>Topics</h4>${list('topics')}</div><div><h4>New memories</h4>${list('new_memories')}</div><div><h4>Concerns</h4>${list('concerns')}</div></div>
+    ${c.dropped.length ? `<details><summary>Checker removed ${c.dropped.length} claim(s) not supported by the transcript</summary>${c.dropped.map(d => `<div class="drop"><s>${esc(FIELD[d.field] || d.field)}: ${esc(d.text)}</s><div class="q">${esc(d.reason)}${d.quote ? ` (quote: “${esc(d.quote)}”${d.quote_en ? ` — ${esc(d.quote_en)}` : ''})` : ''}</div></div>`).join('')}</details>` : ''}
     ${transcript(c, open)}</div>`;
 }
 
 function transcript(c, open) {
-  return `<details ${open ? 'open' : ''}><summary>通话记录（${c.turns.length} 段）</summary>${c.turns.map(t => `<div class="turn ${t.role}"><span class="who">${t.role === 'grandma' ? '外婆' : '小暖'}</span><span class="txt">${esc(t.text)}</span></div>`).join('')}</details>`;
+  const tr = c.translation || [];
+  return `<details ${open ? 'open' : ''}><summary>Transcript (${c.turns.length} turns, Mandarin + English)</summary>${c.turns.map((t, i) => `<div class="turn ${t.role}"><span class="who">${t.role === 'grandma' ? 'Grandma' : 'CareCall'}</span><span class="txt">${esc(t.text)}</span>${tr[i] ? `<div class="en">${esc(tr[i])}</div>` : ''}</div>`).join('')}</details>`;
 }
 
 async function load() {
@@ -137,10 +140,10 @@ async function load() {
   renderAlerts(d.alerts, d.rules);
   renderChart(d.calls);
   const el = document.getElementById('calls');
-  el.innerHTML = d.calls.length ? d.calls.map((c, i) => renderCall(c, false)).join('') : '<div class="card ok">还没有通话记录。</div>';
+  el.innerHTML = d.calls.length ? d.calls.map((c, i) => renderCall(c, false)).join('') : '<div class="card ok">No calls yet.</div>';
   if (d.calls.some(c => c.status === 'pending' || c.status === 'processing')) setTimeout(load, 3000);
 }
-load().catch(() => { document.getElementById('alerts').textContent = '读取失败，请检查服务器。'; });
+load().catch(() => { document.getElementById('alerts').textContent = 'Could not load data. Is the server running?'; });
 </script>
 </body>
 </html>

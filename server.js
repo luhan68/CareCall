@@ -69,7 +69,7 @@ const wss = new WebSocketServer({ server, path: '/live' });
 
 wss.on('connection', (client) => {
   if (!KEY) {
-    client.send(JSON.stringify({ error: '服务器没有读到 GEMINI_API_KEY，请检查 .env' }));
+    client.send(JSON.stringify({ error: 'The server has no GEMINI_API_KEY. Check your .env file.' }));
     client.close();
     return;
   }
