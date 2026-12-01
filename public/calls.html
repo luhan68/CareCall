@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareCall 通话记录</title>
+<style>
+  :root { --bg:#faf7f2; --fg:#2b2724; --muted:#7a716a; --accent:#2f7d5b; --card:#fff; --line:#e7e0d8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1a18; --fg:#eee8e2; --muted:#a59c94; --card:#262320; --line:#3a3531; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  a { color:var(--accent); }
+  details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:0 0 12px; }
+  summary { cursor:pointer; font-weight:600; }
+  .meta { color:var(--muted); font-weight:400; font-size:14px; margin-left:8px; }
+  .turn { margin:10px 0 0; }
+  .who { font-size:13px; color:var(--muted); display:block; }
+  .carecall .txt { color:var(--accent); }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>通话记录</h1>
+  <p class="sub">家人看板 · <a href="/">返回通话页</a></p>
+  <div id="list" class="empty">加载中…</div>
+</main>
+<script>
+const fmt = (iso) => new Date(iso).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+fetch('/api/calls').then(r => r.json()).then(calls => {
+  const list = document.getElementById('list');
+  if (!calls.length) { list.textContent = '还没有通话记录。'; return; }
+  list.className = '';
+  list.innerHTML = calls.map((c, i) => {
+    const mins = Math.max(1, Math.round((new Date(c.endedAt) - new Date(c.startedAt)) / 60000));
+    const turns = c.turns.map(t => `<div class="turn ${t.role}"><span class="who">${t.role === 'grandma' ? '外婆' : '小暖'}</span><span class="txt">${esc(t.text)}</span></div>`).join('');
+    return `<details ${i === 0 ? 'open' : ''}><summary>${fmt(c.startedAt)}<span class="meta">约 ${mins} 分钟 · ${c.turns.length} 段对话</span></summary>${turns}</details>`;
+  }).join('');
+}).catch(() => { document.getElementById('list').textContent = '读取失败，请检查服务器。'; });
+</script>
+</body>
+</html>

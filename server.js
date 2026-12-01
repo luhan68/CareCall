@@ -37,10 +37,32 @@ ${last || '（这是第一次通话）'}
 今天是 ${new Date().toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}。`;
 }
 
-// ---- static files ----
+// Live transcription inserts spaces between Chinese characters; remove them.
+function tidy(text) {
+  return text.trim().replace(/(?<=[　-鿿＀-￯])\s+(?=[　-鿿＀-￯])/g, '');
+}
+
+function listCalls() {
+  const dir = path.join(DATA, 'transcripts');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => f.endsWith('.json')); } catch { return []; }
+  return files.sort().reverse().map(f => {
+    try {
+      const c = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      c.turns = (c.turns || []).map(t => ({ ...t, text: tidy(t.text) }));
+      return c;
+    } catch { return null; }
+  }).filter(Boolean);
+}
+
+// ---- static files + API ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/api/calls') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(listCalls()));
+    return;
+  }
   const file = url.pathname === '/' ? '/index.html' : url.pathname;
   const full = path.join(ROOT, 'public', path.normalize(file));
   if (!full.startsWith(path.join(ROOT, 'public'))) { res.writeHead(403).end(); return; }
@@ -118,7 +140,8 @@ wss.on('connection', (client) => {
     if (upstream.readyState <= WebSocket.OPEN) upstream.close();
     if (turns.length) {
       const id = startedAt.toISOString().replace(/[:.]/g, '-');
-      const out = { id, startedAt: startedAt.toISOString(), endedAt: new Date().toISOString(), model: MODEL, turns };
+      const out = { id, startedAt: startedAt.toISOString(), endedAt: new Date().toISOString(), model: MODEL,
+        turns: turns.map(t => ({ ...t, text: tidy(t.text) })) };
       fs.mkdirSync(path.join(DATA, 'transcripts'), { recursive: true });
       fs.writeFileSync(path.join(DATA, 'transcripts', `${id}.json`), JSON.stringify(out, null, 2));
       console.log(`Saved transcript data/transcripts/${id}.json (${turns.length} turns)`);

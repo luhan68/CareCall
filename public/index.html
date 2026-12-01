@@ -25,7 +25,7 @@
 <body>
 <main>
   <h1>CareCall</h1>
-  <p class="sub">给外婆的 AI 电话陪伴 · 演示版（建议戴耳机，避免回声）</p>
+  <p class="sub">给外婆的 AI 电话陪伴 · 演示版（建议戴耳机，避免回声） · <a href="/calls.html" style="color:var(--accent)">查看通话记录</a></p>
   <button id="btn">开始通话</button>
   <div id="status"></div>
   <div id="log"></div>
@@ -132,7 +132,7 @@ function endCall(userHungUp = true) {
   micStream?.getTracks().forEach(t => t.stop());
   micCtx?.close(); micCtx = null; stopPlayback(); playCtx?.close();
   btn.textContent = '开始通话'; btn.className = ''; btn.disabled = false;
-  if (userHungUp || wasInCall) setStatus('已挂断，通话记录已保存到 data/transcripts/');
+  if (userHungUp || wasInCall) statusEl.innerHTML = '已挂断，通话记录已保存。<a href="/calls.html" style="color:var(--accent)">查看通话记录</a>';
 }
 
 btn.onclick = () => (inCall ? endCall(true) : startCall());
