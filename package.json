@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "models": "node scripts/list-live-models.js",
-    "demo-data": "node scripts/seed-demo.js"
+    "demo-data": "node scripts/seed-demo.js",
+    "eval": "node --no-warnings scripts/eval.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
