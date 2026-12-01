@@ -17,9 +17,12 @@ npm start              # open http://localhost:3000 in Chrome, use headphones
 - `data/persona.md` — persona prompt "小暖".
 - `data/memories.md`, `data/last_summary.json` — sample context (replace with real family interview).
 
-## Roadmap
-1. ✅ Real-time voice call via Gemini Live
-2. Summarizer agent → `{meds_confirmed, mood, topics, new_memories, concerns}` + checker agent that drops claims without a transcript quote
-3. Sentiment score via Google Cloud Natural Language
-4. SQLite storage + family dashboard with mood trend
-5. Deterministic alert rules (e.g. meds unconfirmed 2 days in a row)
+## Pipeline
+1. ✅ Real-time voice call via Gemini Live (`server.js`, `public/index.html`)
+2. ✅ Summarizer agent → `{meds_confirmed, mood, topics, new_memories, concerns}`, every claim with a verbatim quote; checker drops a claim if (a) the quote is not literally in the transcript (code) or (b) an LLM judge says the quote doesn't support it (`lib/agents.js`)
+3. ✅ Sentiment of grandma's own words via Google Cloud Natural Language (`lib/sentiment.js`)
+4. ✅ SQLite (`node:sqlite`, `data/carecall.db`) + family dashboard with mood trend at `/calls.html`
+5. ✅ Deterministic alert rules in code, never the LLM (`lib/alerts.js`)
+
+The family prompt ("call her and ask about …") is built in code from checked facts only.
+`npm run demo-data` adds 5 days of clearly labelled sample calls; `npm run demo-data -- --clear` removes them.

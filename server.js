@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { openDb, insertCall, listCalls as dbCalls, pendingIds, hasCall } from './lib/db.js';
+import { processCall } from './lib/pipeline.js';
+import { computeAlerts, RULES } from './lib/alerts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env */ }
@@ -42,25 +45,14 @@ function tidy(text) {
   return text.trim().replace(/(?<=[　-鿿＀-￯])\s+(?=[　-鿿＀-￯])/g, '');
 }
 
-function listCalls() {
-  const dir = path.join(DATA, 'transcripts');
-  let files = [];
-  try { files = fs.readdirSync(dir).filter(f => f.endsWith('.json')); } catch { return []; }
-  return files.sort().reverse().map(f => {
-    try {
-      const c = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      c.turns = (c.turns || []).map(t => ({ ...t, text: tidy(t.text) }));
-      return c;
-    } catch { return null; }
-  }).filter(Boolean);
-}
-
 // ---- static files + API ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/api/calls') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(listCalls()));
+  if (url.pathname === '/api/dashboard') {
+    const calls = dbCalls();
+    const body = { calls: calls.slice().reverse(), alerts: computeAlerts(calls), rules: RULES };
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
     return;
   }
   const file = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -145,9 +137,21 @@ wss.on('connection', (client) => {
       fs.mkdirSync(path.join(DATA, 'transcripts'), { recursive: true });
       fs.writeFileSync(path.join(DATA, 'transcripts', `${id}.json`), JSON.stringify(out, null, 2));
       console.log(`Saved transcript data/transcripts/${id}.json (${turns.length} turns)`);
+      insertCall(out);
+      processCall(id, DATA);
     }
   });
 });
+
+// Database: import any transcript files not yet stored, then finish unprocessed calls.
+openDb(DATA);
+try {
+  for (const f of fs.readdirSync(path.join(DATA, 'transcripts')).filter(f => f.endsWith('.json'))) {
+    const c = JSON.parse(fs.readFileSync(path.join(DATA, 'transcripts', f), 'utf8'));
+    if (!hasCall(c.id)) { c.turns = c.turns.map(t => ({ ...t, text: tidy(t.text) })); insertCall(c); }
+  }
+} catch { /* no transcripts yet */ }
+if (KEY) (async () => { for (const id of pendingIds()) await processCall(id, DATA); })();
 
 server.listen(PORT, () => {
   console.log(`CareCall demo: http://localhost:${PORT}  (model: ${MODEL}, key loaded: ${KEY ? 'yes' : 'NO'})`);

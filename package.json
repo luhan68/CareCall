@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "models": "node scripts/list-live-models.js"
+    "models": "node scripts/list-live-models.js",
+    "demo-data": "node scripts/seed-demo.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
