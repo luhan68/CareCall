@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { openDb, insertCall, listCalls as dbCalls, pendingIds, hasCall } from './lib/db.js';
-import { processCall } from './lib/pipeline.js';
+import { processCall, rescoreMissingSentiment } from './lib/pipeline.js';
 import { computeAlerts, RULES } from './lib/alerts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -151,7 +151,7 @@ try {
     if (!hasCall(c.id)) { c.turns = c.turns.map(t => ({ ...t, text: tidy(t.text) })); insertCall(c); }
   }
 } catch { /* no transcripts yet */ }
-if (KEY) (async () => { for (const id of pendingIds()) await processCall(id, DATA); })();
+if (KEY) (async () => { for (const id of pendingIds()) await processCall(id, DATA); await rescoreMissingSentiment(dbCalls()); })();
 
 server.listen(PORT, () => {
   console.log(`CareCall demo: http://localhost:${PORT}  (model: ${MODEL}, key loaded: ${KEY ? 'yes' : 'NO'})`);
