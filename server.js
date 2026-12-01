@@ -27,7 +27,7 @@ function readText(f) {
 function buildSystemPrompt() {
   const persona = readText('persona.md');
   const memories = readText('memories.md');
-  let last = readText('last_summary.json');
+  let last = readText('last_summary.json') || readText('last_summary.example.json');
   try { last = JSON.stringify(JSON.parse(last), null, 2); } catch { /* keep raw */ }
   return `${persona}
 
